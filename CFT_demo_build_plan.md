@@ -9,7 +9,7 @@ We build a weekly-rebalanced portfolio of US energy stocks (XLE holdings) that t
 ### Fixed design choices (from the spec)
 
 - Target: each stock's next-week return minus the equal-weight energy basket's next-week return (excess return).
-- Universe: about 20 current XLE holdings, each tagged upstream, refiner or integrated.
+- Universe: the 21 current XLE equity holdings (checked Dec 5, 2026), each tagged integrated, upstream, refiner, midstream or services. These five tags are used everywhere, including the subsector dummies and interactions in the model matrix.
 - Frequency: weekly, features as of Friday close, target is the following week.
 - Portfolio: long-only, equal-weight the top third by predicted score.
 - Costs: 5-10 bps per unit of turnover.
@@ -88,8 +88,8 @@ Tasks 1-6 are the demo. Do them in order. Stop there if time runs short. Tasks 7
 
 ### 2. Stock universe and prices
 
-- Hardcode about 20 XLE tickers with subsector tags (upstream / refiner / integrated).
-- Pull daily prices from 2018-01-01 with yfinance. Save `frontend/public/data/prices.csv`.
+- Hardcode the 21 XLE equity tickers with subsector tags (integrated / upstream / refiner / midstream / services), in `pipeline/universe.py`.
+- Pull daily prices from 2014-01-01 with yfinance (so walk-forward predictions start around 2018 and the test window includes 2020 and 2022). Save `frontend/public/data/prices.csv`.
 - Done when: the Stocks tab shows normalized prices colored by subsector.
 
 ### 3. Market features (Stage 1 only)
