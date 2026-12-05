@@ -34,19 +34,34 @@ def _zscore_within_week(df, col):
     return (df[col] - g.transform("mean")) / g.transform("std", ddof=0)
 
 
-def design_matrix(features: pd.DataFrame) -> pd.DataFrame:
-    """Rows: week_end, ticker, X_COLS..., target. Rows with a NaN input feature are dropped
-    (target may still be NaN, e.g. the final week)."""
-    f = features.dropna(subset=MARKET_FEATS + STOCK_FEATS).copy()
-    X = pd.DataFrame(index=f.index)
-    for c in STOCK_FEATS:
-        X[c] = _zscore_within_week(f, c)
+def _interactions(df: pd.DataFrame, bounds=None) -> pd.DataFrame:
+    """Market x subsector and market x z(oil_beta) columns. `bounds` = {mkt: (lo, hi)} clips the
+    market features first (robustness variant only; the headline spec passes None)."""
+    out = {}
     for m in MARKET_FEATS:
+        v = df[m] if bounds is None else df[m].clip(*bounds[m])
         for s in SUBSECTORS:
-            X[f"{m}:{s}"] = f[m] * (f["subsector"] == s)
-        X[f"{m}:oil_beta"] = f[m] * X["oil_beta"]
-    out = pd.concat([f[["week_end", "ticker"]], X[X_COLS], f[["target"]]], axis=1)
+            out[f"{m}:{s}"] = v * (df["subsector"] == s)
+        out[f"{m}:oil_beta"] = v * df["oil_beta"]
+    return pd.DataFrame(out, index=df.index)
+
+
+def design_matrix(features: pd.DataFrame) -> pd.DataFrame:
+    """Rows: week_end, ticker, subsector, raw market feats, X_COLS..., target. Rows with a NaN input
+    feature are dropped (target may still be NaN, e.g. the final week)."""
+    f = features.dropna(subset=MARKET_FEATS + STOCK_FEATS).copy()
+    for c in STOCK_FEATS:
+        f[c] = _zscore_within_week(f, c)
+    X = pd.concat([f[STOCK_FEATS], _interactions(f)], axis=1)[X_COLS]
+    out = pd.concat([f[["week_end", "ticker", "subsector"]], f[MARKET_FEATS].add_prefix("raw_"), X, f[["target"]]], axis=1)
     return out.dropna(subset=X_COLS).reset_index(drop=True)
+
+
+def _rebuild(df, bounds):
+    raw = df[["subsector", "oil_beta"]].join(df[[f"raw_{m}" for m in MARKET_FEATS]].rename(columns=lambda c: c[4:]))
+    df = df.copy()
+    df[_interactions(raw).columns] = _interactions(raw, bounds)
+    return df
 
 
 def refit_dates(weeks: pd.Series) -> list:
@@ -54,8 +69,11 @@ def refit_dates(weeks: pd.Series) -> list:
     return list(w.groupby(w.dt.to_period("M")).min())
 
 
-def walk_forward(features: pd.DataFrame, alpha=DEFAULT_ALPHA):
-    """Return (coefficients long DataFrame, predictions DataFrame)."""
+def walk_forward(features: pd.DataFrame, alpha=DEFAULT_ALPHA, winsor=None):
+    """Return (coefficients long DataFrame, predictions DataFrame).
+
+    winsor=(lo_q, hi_q) is the robustness variant: market features are clipped at those quantiles,
+    computed on the training window's weeks only, in both the training and the prediction rows."""
     dm = design_matrix(features)
     dm["week_end"] = pd.to_datetime(dm["week_end"])
     train_all = dm.dropna(subset=["target"])
@@ -69,6 +87,10 @@ def walk_forward(features: pd.DataFrame, alpha=DEFAULT_ALPHA):
             continue
         nxt = refits[i + 1] if i + 1 < len(refits) else pd.Timestamp.max
         te = dm[(dm["week_end"] >= R) & (dm["week_end"] < nxt)]
+        if winsor is not None:
+            wk = tr.drop_duplicates("week_end")  # market features: one value per week
+            bounds = {m: tuple(wk[f"raw_{m}"].quantile(list(winsor))) for m in MARKET_FEATS}
+            tr, te = _rebuild(tr, bounds), _rebuild(te, bounds)
         scaler = StandardScaler().fit(tr[X_COLS])
         # a column that is constant in the window (std 0) is left at 0 by StandardScaler
         model = Ridge(alpha=alpha).fit(scaler.transform(tr[X_COLS]), tr["target"])
