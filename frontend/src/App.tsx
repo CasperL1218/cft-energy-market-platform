@@ -1,14 +1,18 @@
 import { NavLink, Navigate, Route, Routes } from 'react-router-dom';
+import Backtest from './pages/Backtest';
+import Explore from './pages/Explore';
+import Features from './pages/Features';
 import Home from './pages/Home';
-import OptionA from './pages/OptionA';
-import OptionB from './pages/OptionB';
-import OptionC from './pages/OptionC';
+import Model from './pages/Model';
+import Stocks from './pages/Stocks';
 
 const navItems = [
-  { to: '/', label: 'Home', end: true },
-  { to: '/option-a', label: 'A · Fundamentals forecasting' },
-  { to: '/option-b', label: 'B · Trading signals' },
-  { to: '/option-c', label: 'C · Data platform' },
+  { to: '/', label: 'Overview', end: true },
+  { to: '/stocks', label: 'Stocks' },
+  { to: '/features', label: 'Features' },
+  { to: '/model', label: 'Model' },
+  { to: '/backtest', label: 'Backtest' },
+  { to: '/explore', label: 'Explore' },
 ];
 
 export default function App() {
@@ -27,9 +31,11 @@ export default function App() {
       <main className="content">
         <Routes>
           <Route path="/" element={<Home />} />
-          <Route path="/option-a" element={<OptionA />} />
-          <Route path="/option-b" element={<OptionB />} />
-          <Route path="/option-c" element={<OptionC />} />
+          <Route path="/stocks" element={<Stocks />} />
+          <Route path="/features" element={<Features />} />
+          <Route path="/model" element={<Model />} />
+          <Route path="/backtest" element={<Backtest />} />
+          <Route path="/explore" element={<Explore />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>

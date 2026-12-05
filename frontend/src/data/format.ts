@@ -1,0 +1,34 @@
+const DASH = '–';
+
+export const pct = (v: number | null | undefined, digits = 1) =>
+  v === null || v === undefined || Number.isNaN(v) ? DASH : `${(v * 100).toFixed(digits)}%`;
+
+export const signedPct = (v: number | null | undefined, digits = 1) =>
+  v === null || v === undefined || Number.isNaN(v) ? DASH : `${v > 0 ? '+' : ''}${(v * 100).toFixed(digits)}%`;
+
+export const num = (v: number | null | undefined, digits = 2) =>
+  v === null || v === undefined || Number.isNaN(v) ? DASH : v.toFixed(digits);
+
+/** '2024-03-08' -> 'Mar 2024' for axis ticks. */
+export const monthYear = (iso: string) => {
+  const d = new Date(`${iso}T00:00:00Z`);
+  return Number.isNaN(d.getTime())
+    ? iso
+    : d.toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+};
+
+export const FEATURE_LABELS: Record<string, string> = {
+  crude_mom_4w: 'Crude 4-week momentum',
+  ovx_chg: 'OVX change',
+  spx_ret: 'S&P 500 return',
+  stock_mom_12w: 'Stock 12-week momentum',
+  oil_beta: 'Rolling oil beta',
+};
+export const featureLabel = (f: string) => FEATURE_LABELS[f] ?? f;
+
+export const STRATEGY_LABELS: Record<string, string> = {
+  strategy: 'Strategy (top third)',
+  equal_weight: 'Equal-weight basket',
+  xle: 'XLE buy-and-hold',
+};
+export const strategyLabel = (name: string) => STRATEGY_LABELS[name] ?? name;

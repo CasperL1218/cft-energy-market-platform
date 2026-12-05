@@ -1,42 +1,57 @@
-import { Link } from 'react-router-dom';
-
-const options = [
-  {
-    to: '/option-a',
-    title: 'Option A · Fundamentals forecasting',
-    text: 'Forecast weekly US crude inventories from supply and demand drivers, and compare against a seasonal baseline.',
-  },
-  {
-    to: '/option-b',
-    title: 'Option B · Trading signals',
-    text: 'Turn fundamentals and market data into candidate signals and test them against oil prices and energy equities.',
-  },
-  {
-    to: '/option-c',
-    title: 'Option C · Data platform / dashboard',
-    text: 'Collect and refresh core energy market data, and present curves, spreads, positioning and alerts in one place.',
-  },
-];
+import Card from '../components/Card';
+import DataGate from '../components/DataGate';
+import MetricsTable from '../components/MetricsTable';
+import PageHeader from '../components/PageHeader';
+import Stat from '../components/Stat';
+import { num, pct } from '../data/format';
+import { useCsv } from '../data/loadCsv';
+import { METRIC_COLUMNS, type MetricRow } from '../data/types';
 
 export default function Home() {
+  const metrics = useCsv<MetricRow>('metrics.csv', METRIC_COLUMNS);
+
   return (
     <div>
-      <header className="page-header">
-        <div className="mock-label">Illustrative mock data</div>
-        <h1>Candidate project directions</h1>
-        <p className="caption">
-          A static mock-up of what each direction could look like. Scope is still being decided; every number and chart
-          in this app is synthetic.
-        </p>
-      </header>
-      <div className="option-list">
-        {options.map((o) => (
-          <Link key={o.to} to={o.to} className="option-card">
-            <h2>{o.title}</h2>
-            <p>{o.text}</p>
-          </Link>
-        ))}
-      </div>
+      <PageHeader title="Regime-aware energy stock portfolio" files={['metrics.csv']} />
+      <p className="prose">
+        Each week we rank about 20 US energy stocks (current XLE holdings, tagged upstream, refiner or integrated) by a
+        ridge-regression forecast of their next-week return relative to the equal-weight energy basket. The model uses
+        oil-market regime features (crude momentum, OVX change, S&amp;P 500 return) and stock features (12-week momentum,
+        rolling oil beta), and is refit monthly on an expanding window so every prediction uses only past data. The
+        portfolio holds the top third, equal-weight, rebalances weekly and pays a cost on turnover. The question is
+        whether it beats the equal-weight basket and XLE buy-and-hold net of costs.
+      </p>
+
+      <DataGate states={[metrics]}>
+        {() => {
+          const rows = metrics.data!;
+          const s = rows.find((r) => r.name === 'strategy');
+          const ew = rows.find((r) => r.name === 'equal_weight');
+          const xle = rows.find((r) => r.name === 'xle');
+          const vs = (f: (m: MetricRow) => string) => (
+            <>
+              Equal-weight {ew ? f(ew) : '–'} · XLE {xle ? f(xle) : '–'}
+            </>
+          );
+          return (
+            <div className="grid">
+              {s && (
+                <Card title="Headline results" subtitle="Strategy, net of costs, compared with the benchmarks" wide>
+                  <div className="stat-grid">
+                    <Stat label="Annualized return" value={pct(s.ann_return)} detail={vs((m) => pct(m.ann_return))} />
+                    <Stat label="Sharpe ratio" value={num(s.sharpe)} detail={vs((m) => num(m.sharpe))} />
+                    <Stat label="Max drawdown" value={pct(s.max_drawdown)} detail={vs((m) => pct(m.max_drawdown))} />
+                    <Stat label="Total return" value={pct(s.total_return)} detail={vs((m) => pct(m.total_return))} />
+                  </div>
+                </Card>
+              )}
+              <Card title="All portfolios" wide>
+                <MetricsTable rows={rows} />
+              </Card>
+            </div>
+          );
+        }}
+      </DataGate>
     </div>
   );
 }

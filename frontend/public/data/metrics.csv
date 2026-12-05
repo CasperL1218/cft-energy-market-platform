@@ -1,0 +1,4 @@
+name,total_return,ann_return,sharpe,max_drawdown,turnover
+strategy,-0.0476,-0.0082,0.1169,-0.5411,1.3227
+equal_weight,-0.1039,-0.0183,0.0603,-0.5969,0
+xle,-0.1612,-0.0291,-0.0089,-0.5757,0

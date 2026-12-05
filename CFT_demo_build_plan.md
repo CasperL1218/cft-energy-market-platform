@@ -18,17 +18,21 @@ We build a weekly-rebalanced portfolio of US energy stocks (XLE holdings) that t
 
 ### Architecture
 
-- A Python pipeline (offline) writes static files into `data/`.
-- The website only renders those files. It does no heavy compute.
-- Each tab reads one or two files. This is the data contract (suggested schemas below).
+- A Python pipeline (offline) writes static files for the site into `frontend/public/data/`.
+- Raw inputs (e.g. `data/yf_prices.csv`) stay in the root `data/` folder. The site never reads them.
+- The website only renders the files in `frontend/public/data/`. It does no heavy compute.
+- The site fetches each file as `import.meta.env.BASE_URL + 'data/<file>'` (never an absolute `/data/...`), because Vite uses `base: './'` and the app uses `HashRouter`.
+- Until the pipeline exists, `npm run dummy-data` (in `frontend/`) fills these files with synthetic numbers and writes `meta.json` with `"synthetic": true`. The site shows a "SYNTHETIC DATA" badge while that flag is set. The pipeline should write `meta.json` with `"synthetic": false`.
+- Each tab reads one or two files. This is the data contract. Paths below are relative to `frontend/public/`.
 
 | Tab | File(s) | Columns |
 | :- | :- | :- |
 | Stocks | `data/prices.csv` | date, ticker, subsector, close |
-| Features | `data/features.csv` | week_end, ticker, subsector, one column per feature, target |
+| Features | `data/features.csv` | week_end, ticker, subsector, crude_mom_4w, ovx_chg, spx_ret, stock_mom_12w, oil_beta, target |
 | Model | `data/coefficients.csv`, `data/predictions.csv` | refit_date, feature, coef ; week_end, ticker, score, realized_excess |
 | Backtest | `data/backtest.csv`, `data/metrics.csv` | week_end, strategy, equal_weight, xle (net growth of $1) ; name, total_return, ann_return, sharpe, max_drawdown, turnover |
-| Explore (bonus) | `data/grid.csv` | alpha, top_frac, cost_bps, then the metrics |
+| Explore (bonus) | `data/grid.csv` | alpha, top_frac, cost_bps, total_return, sharpe, max_drawdown, turnover |
+| All (header badge) | `data/meta.json` | `{"synthetic": true/false, "generated_at": "<ISO timestamp>"}` |
 
 ## Priority
 
@@ -39,13 +43,13 @@ Tasks 1-6 are the demo. Do them in order. Stop there if time runs short. Tasks 7
 ### 1. Site shell with dummy data
 
 - Build the tabs: Features, Stocks, Model, Backtest, and Explore (optional).
-- Each tab reads its file from `data/` (see the data contract). Fill the files with fake numbers.
+- Each tab reads its file from `frontend/public/data/` (see the data contract). Fill the files with fake numbers.
 - Done when: every tab renders at least one chart from its dummy file, and swapping a file for real data needs no code change.
 
 ### 2. Stock universe and prices
 
 - Hardcode about 20 XLE tickers with subsector tags (upstream / refiner / integrated).
-- Pull daily prices from 2018-01-01 with yfinance. Save `data/prices.csv`.
+- Pull daily prices from 2018-01-01 with yfinance. Save `frontend/public/data/prices.csv`.
 - Done when: the Stocks tab shows normalized prices colored by subsector.
 
 ### 3. Market features (Stage 1 only)
@@ -59,7 +63,7 @@ Tasks 1-6 are the demo. Do them in order. Stop there if time runs short. Tasks 7
 ### 4. Panel and target
 
 - Build one row per stock per week. Features are as of Friday *t*. The target is next-week excess return versus the equal-weight average.
-- Save `data/features.csv`.
+- Save `frontend/public/data/features.csv`.
 - Check the time shift carefully. This is the leakage risk.
 - Done when: the Features tab shows time series (market features) and a heatmap (stock-level features) from real data.
 
@@ -78,7 +82,7 @@ Tasks 1-6 are the demo. Do them in order. Stop there if time runs short. Tasks 7
 
 ### 7. Hyperparameter grid (bonus)
 
-- Precompute metrics over ridge alpha, top fraction and cost bps. Save `data/grid.csv`.
+- Precompute metrics over ridge alpha, top fraction and cost bps. Save `frontend/public/data/grid.csv`.
 - Explore tab: a dropdown or slider that picks a precomputed result and updates the backtest chart.
 - Present it as sensitivity, not as "the best setting". Tuning on the same backtest is overfitting.
 
