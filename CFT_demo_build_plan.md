@@ -1,0 +1,103 @@
+# CFT Oil Market Project: Demo Build Plan
+
+Demo date: Sun Dec 6, 2026. Build incrementally. Every step must leave the site in a demo-able state.
+
+## Context
+
+We build a weekly-rebalanced portfolio of US energy stocks (XLE holdings) that tilts toward names best positioned given the current oil-market regime, and test whether it beats the equal-weight energy basket net of costs. The full spec is in the "MVP Spec" Google Doc (Nov 4). This plan is the minimal subset needed for tomorrow.
+
+### Fixed design choices (from the spec)
+
+- Target: each stock's next-week return minus the equal-weight energy basket's next-week return (excess return).
+- Universe: about 20 current XLE holdings, each tagged upstream, refiner or integrated.
+- Frequency: weekly, features as of Friday close, target is the following week.
+- Portfolio: long-only, equal-weight the top third by predicted score.
+- Costs: 5-10 bps per unit of turnover.
+- Model: ridge regression, walk-forward (expanding window, monthly refit). LightGBM is out of scope for the demo.
+- Benchmarks: equal-weight basket, XLE buy-and-hold. Momentum-only is optional.
+
+### Architecture
+
+- A Python pipeline (offline) writes static files into `data/`.
+- The website only renders those files. It does no heavy compute.
+- Each tab reads one or two files. This is the data contract (suggested schemas below).
+
+| Tab | File(s) | Columns |
+| :- | :- | :- |
+| Stocks | `data/prices.csv` | date, ticker, subsector, close |
+| Features | `data/features.csv` | week_end, ticker, subsector, one column per feature, target |
+| Model | `data/coefficients.csv`, `data/predictions.csv` | refit_date, feature, coef ; week_end, ticker, score, realized_excess |
+| Backtest | `data/backtest.csv`, `data/metrics.csv` | week_end, strategy, equal_weight, xle (net growth of $1) ; name, total_return, ann_return, sharpe, max_drawdown, turnover |
+| Explore (bonus) | `data/grid.csv` | alpha, top_frac, cost_bps, then the metrics |
+
+## Priority
+
+Tasks 1-6 are the demo. Do them in order. Stop there if time runs short. Tasks 7-9 are bonus and polish.
+
+## Tasks
+
+### 1. Site shell with dummy data
+
+- Build the tabs: Features, Stocks, Model, Backtest, and Explore (optional).
+- Each tab reads its file from `data/` (see the data contract). Fill the files with fake numbers.
+- Done when: every tab renders at least one chart from its dummy file, and swapping a file for real data needs no code change.
+
+### 2. Stock universe and prices
+
+- Hardcode about 20 XLE tickers with subsector tags (upstream / refiner / integrated).
+- Pull daily prices from 2018-01-01 with yfinance. Save `data/prices.csv`.
+- Done when: the Stocks tab shows normalized prices colored by subsector.
+
+### 3. Market features (Stage 1 only)
+
+- Pull crude (`CL=F`), OVX (`^OVX`) and the S&P 500 (`^GSPC`), resampled to Friday close. The existing `data_collection.ipynb` already pulls these three.
+- Compute: crude 4-week momentum, OVX change, S&P return.
+- Compute per stock: 12-week momentum and rolling oil beta. Add the subsector label.
+- Use simple returns, not log returns. `CL=F` was negative in April 2020.
+- Skip futures curve slope. yfinance only gives the front-month contract.
+
+### 4. Panel and target
+
+- Build one row per stock per week. Features are as of Friday *t*. The target is next-week excess return versus the equal-weight average.
+- Save `data/features.csv`.
+- Check the time shift carefully. This is the leakage risk.
+- Done when: the Features tab shows time series (market features) and a heatmap (stock-level features) from real data.
+
+### 5. Walk-forward ridge
+
+- Standardize features. Train on an expanding window. Refit monthly. Start predicting after about 2-3 years of data.
+- Save every refit's coefficients and every week's predictions.
+- Done when: the Model tab shows the latest coefficients as a bar chart, coefficients over time, and weekly rank correlation (predictions vs realized excess return).
+
+### 6. Backtest and benchmarks
+
+- Each week: rank by predicted score, pick the top third, equal-weight, take the next-week return, subtract `turnover * cost_bps`, then compound.
+- Run the same code for the equal-weight basket and XLE.
+- Output the growth of $1, a drawdown series and a metrics table (total return, annualized return, Sharpe, max drawdown, turnover).
+- Done when: the Backtest tab shows all lines, net of costs, with 2020 and 2022 shaded.
+
+### 7. Hyperparameter grid (bonus)
+
+- Precompute metrics over ridge alpha, top fraction and cost bps. Save `data/grid.csv`.
+- Explore tab: a dropdown or slider that picks a precomputed result and updates the backtest chart.
+- Present it as sensitivity, not as "the best setting". Tuning on the same backtest is overfitting.
+
+### 8. Stretch (in this order)
+
+1. "This week's picks" table (latest scores and selected stocks).
+2. Feature-group ablation (add fundamentals, then geopolitical, then market features one at a time).
+3. EIA crude inventory z-score vs the 5-year seasonal average (FRED mirrors the weekly crude stocks series; check whether a key is needed). Needs history back to about 2014.
+
+### 9. Rehearsal and polish
+
+- Add a limitations note: survivorship bias (today's XLE holdings applied to the past), small sample (about 7-8 stocks held), and the chance that the strategy is just a high-beta or subsector tilt.
+- Run the site from a clean checkout on the demo machine.
+- Keep screenshots of each tab as a fallback.
+
+## Known pitfalls
+
+- Leakage: features must only use data available by Friday close. Check the shift in task 4 and the training window in task 5.
+- `CL=F` negative price in April 2020 breaks log returns and momentum.
+- Some tickers may not have history back to 2018. Handle missing rows rather than dropping the whole week.
+- Standardize features inside each training window, not on the full sample.
+- A sensitivity grid is not evidence of an optimal setting.
