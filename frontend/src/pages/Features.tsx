@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import Card from '../components/Card';
 import DataGate from '../components/DataGate';
+import FeatureHeatmap from '../components/FeatureHeatmap';
 import PageHeader from '../components/PageHeader';
 import { axisProps, color, tooltipProps } from '../components/chartTheme';
 import { featureLabel, monthYear, pct } from '../data/format';
@@ -28,10 +29,11 @@ export default function Features() {
   return (
     <div>
       <PageHeader title="Features" files={['features.csv']}>
-        Market-level regime features as of each Friday close. Stock-level features (momentum, oil beta) come next.
+        Features as of each Friday close: market-level regime features (the same for every stock), then stock-level features.
       </PageHeader>
       <DataGate states={[features]}>
         {() => (
+          <>
           <div className="grid grid-3">
             {MARKET_FEATURES.map((f) => (
               <Card key={f.key} title={featureLabel(f.key)} subtitle={f.subtitle}>
@@ -55,6 +57,12 @@ export default function Features() {
               </Card>
             ))}
           </div>
+          <div className="grid" style={{ marginTop: 16 }}>
+            <Card title="Stock-level features" subtitle="One row per stock, grouped by subsector · one column per week" wide>
+              <FeatureHeatmap rows={features.data!} />
+            </Card>
+          </div>
+          </>
         )}
       </DataGate>
     </div>

@@ -15,8 +15,11 @@ export const color = {
 export const seriesColors = [color.series1, color.series2, color.series3, color.series4, color.series5];
 export const seriesColor = (i: number) => seriesColors[i % seriesColors.length];
 
-const SUBSECTOR_ORDER = ['upstream', 'refiner', 'integrated'];
-/** Fixed colors for the known subsectors; anything else gets the next free color. */
+// Slots 1-5 of the validated reference palette (light + dark pass the adjacent-pair CVD check).
+// No 5-hue set separates every pair for color-blind readers, so charts never rely on subsector
+// color alone: each subsector also gets its own panel, a text heading or a text label.
+const SUBSECTOR_ORDER = ['upstream', 'refiner', 'integrated', 'midstream', 'services'];
+/** Fixed color per subsector (by entity, never by rank); unknown tags get neutral gray. */
 export const subsectorColor = (subsector: string) => {
   const i = SUBSECTOR_ORDER.indexOf(subsector);
   return i >= 0 ? seriesColors[i] : color.neutral;

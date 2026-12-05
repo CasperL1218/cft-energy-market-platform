@@ -34,6 +34,46 @@ We build a weekly-rebalanced portfolio of US energy stocks (XLE holdings) that t
 | Explore (bonus) | `data/grid.csv` | alpha, top_frac, cost_bps, total_return, sharpe, max_drawdown, turnover |
 | All (header badge) | `data/meta.json` | `{"synthetic": true/false, "generated_at": "<ISO timestamp>"}` |
 
+#### Units and formats
+
+General rules: CSV with a header row, comma-separated, `.` decimal point, no thousands separators, no `%` signs. All returns, changes and drawdowns are **decimal fractions** (`0.05` = 5%, `-0.25` = -25%); the site does the percent formatting. Dates are `YYYY-MM-DD` with no time part. Blank cell = missing value. Subsector is one of `integrated`, `upstream`, `refiner`, `midstream`, `services` (lowercase).
+
+| File | Column | Units / format |
+| :- | :- | :- |
+| prices.csv | date | `YYYY-MM-DD`, trading day |
+| | ticker | text, e.g. `XOM` |
+| | subsector | lowercase tag (see above) |
+| | close | USD per share, adjusted close |
+| features.csv | week_end | `YYYY-MM-DD`, the Friday the features are measured at (close) |
+| | ticker, subsector | as in prices.csv |
+| | crude_mom_4w | decimal fraction, CL=F simple return over the last 4 weeks |
+| | ovx_chg | decimal fraction, 1-week simple change in the OVX level |
+| | spx_ret | decimal fraction, 1-week S&P 500 simple return |
+| | stock_mom_12w | decimal fraction, the stock's simple return over the last 12 weeks |
+| | oil_beta | unitless, rolling regression slope of weekly stock return on weekly crude return (dummy data: 26 weeks) |
+| | target | decimal fraction, next-week stock return minus next-week equal-weight basket return; blank for the latest week |
+| coefficients.csv | refit_date | `YYYY-MM-DD`, the week_end of the refit |
+| | feature | a features.csv column name |
+| | coef | decimal weekly excess return per 1 standard deviation of the feature (features standardized in each training window) |
+| predictions.csv | week_end | `YYYY-MM-DD`, Friday the prediction is made at |
+| | ticker | as in prices.csv |
+| | score | decimal fraction, predicted next-week excess return; only its rank within the week is used |
+| | realized_excess | decimal fraction, same definition as `target`; blank when not yet known |
+| backtest.csv | week_end | `YYYY-MM-DD`, Friday the value is measured at; first row is the start (all `1`) |
+| | strategy, equal_weight, xle | growth of $1, net of costs (`1.25` = +25% since start) |
+| metrics.csv | name | `strategy`, `equal_weight` or `xle` (same as the backtest.csv columns) |
+| | total_return | decimal fraction over the whole backtest |
+| | ann_return | decimal fraction per year (geometric) |
+| | sharpe | annualized, weekly mean / weekly std × √52, no risk-free rate |
+| | max_drawdown | decimal fraction, zero or negative (`-0.30` = -30%) |
+| | turnover | average weekly sum of absolute weight changes (`1.0` = 100%, a full swap is `2.0`); `0` for buy-and-hold |
+| grid.csv | alpha | ridge penalty on standardized features, unitless |
+| | top_frac | decimal fraction of the universe held (`0.33` = top third) |
+| | cost_bps | basis points per unit of turnover (integer) |
+| | total_return, sharpe, max_drawdown, turnover | as in metrics.csv |
+| meta.json | synthetic | `true` for dummy data, `false` for pipeline output |
+| | generated_at | ISO 8601 UTC timestamp, e.g. `2026-12-05T22:54:45Z` |
+
 ## Priority
 
 Tasks 1-6 are the demo. Do them in order. Stop there if time runs short. Tasks 7-9 are bonus and polish.

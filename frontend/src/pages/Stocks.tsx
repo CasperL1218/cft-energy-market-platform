@@ -5,7 +5,7 @@ import Card from '../components/Card';
 import DataGate from '../components/DataGate';
 import PageHeader from '../components/PageHeader';
 import { axisProps, color, sortSubsectors, subsectorColor } from '../components/chartTheme';
-import { monthYear } from '../data/format';
+import { capitalize, monthYear } from '../data/format';
 import { useCsv } from '../data/loadCsv';
 import { PRICE_COLUMNS, type PriceRow } from '../data/types';
 
@@ -20,7 +20,7 @@ const weekKey = (iso: string) => {
 
 /**
  * Wide table of prices rebased to 100 at each ticker's first close, sampled at the last trading
- * day of each week (daily points for ~20 tickers over 8 years would make the chart sluggish).
+ * day of each week (daily points for ~20 tickers over 8 years would make the charts sluggish).
  */
 function prepare(rows: PriceRow[]) {
   const subsectorOf = new Map<string, string>();
@@ -39,15 +39,28 @@ function prepare(rows: PriceRow[]) {
     for (const [t, c] of byDate.get(d)!) if (!base.has(t) && c > 0) base.set(t, c);
   }
   const data: ChartRow[] = [];
+  let min = 100;
+  let max = 100;
   dates.forEach((d, i) => {
     if (i < dates.length - 1 && weekKey(dates[i + 1]) === weekKey(d)) return; // not the week's last day
     const row: ChartRow = { date: d };
-    for (const [t, c] of byDate.get(d)!) row[t] = Math.round((c / base.get(t)!) * 1000) / 10;
+    for (const [t, c] of byDate.get(d)!) {
+      const v = Math.round((c / base.get(t)!) * 1000) / 10;
+      row[t] = v;
+      if (v > max) max = v;
+      if (v > 0 && v < min) min = v;
+    }
     data.push(row);
   });
   const tickers = [...subsectorOf.keys()].sort();
   const subsectors = sortSubsectors([...new Set(subsectorOf.values())]);
-  return { data, tickers, subsectorOf, subsectors };
+  // Shared log y-axis across panels so subsectors stay comparable and one big winner does not
+  // flatten everything else. Ticks at powers of two around the 100 base.
+  const lo = 100 * 2 ** Math.floor(Math.log2(min / 100));
+  const hi = 100 * 2 ** Math.ceil(Math.log2(max / 100));
+  const ticks: number[] = [];
+  for (let t = lo; t <= hi * 1.0001; t *= 2) ticks.push(Math.round(t * 100) / 100);
+  return { data, tickers, subsectorOf, subsectors, yDomain: [lo, hi] as [number, number], ticks };
 }
 
 function PriceTooltip({ active, payload, label }: TooltipProps<number, string>) {
@@ -59,7 +72,6 @@ function PriceTooltip({ active, payload, label }: TooltipProps<number, string>) 
       <div className="chart-tooltip-grid">
         {items.map((p) => (
           <span key={String(p.dataKey)}>
-            <i className="swatch" style={{ background: p.color }} />
             {p.dataKey} <b>{Number(p.value).toFixed(0)}</b>
           </span>
         ))}
@@ -84,63 +96,70 @@ export default function Stocks() {
   return (
     <div>
       <PageHeader title="Stocks" files={['prices.csv']}>
-        The universe: energy stocks tagged by subsector. Prices rebased to 100 at each stock's first date.
+        The universe, one panel per subsector. Weekly close, rebased to 100 at each stock's first date, on a shared
+        log scale.
       </PageHeader>
-      <Card title="Normalized prices" subtitle="Index, first close = 100 · weekly close · colored by subsector" wide>
-        <DataGate states={[prices]}>
-          {() => {
-            const { data, tickers, subsectorOf, subsectors } = prepared!;
-            const visible = tickers.filter((t) => !hidden.has(subsectorOf.get(t)!));
-            return (
-              <>
-                <div className="chips" role="group" aria-label="Filter by subsector">
-                  {subsectors.map((s) => {
-                    const count = tickers.filter((t) => subsectorOf.get(t) === s).length;
+      <DataGate states={[prices]}>
+        {() => {
+          const { data, tickers, subsectorOf, subsectors, yDomain, ticks } = prepared!;
+          const shown = subsectors.filter((s) => !hidden.has(s));
+          return (
+            <>
+              <div className="chips" role="group" aria-label="Filter by subsector">
+                {subsectors.map((s) => (
+                  <button key={s} type="button" className="chip" aria-pressed={!hidden.has(s)} onClick={() => toggle(s)}>
+                    <i className="swatch" style={{ background: subsectorColor(s) }} />
+                    {s} <span className="chip-count">{tickers.filter((t) => subsectorOf.get(t) === s).length}</span>
+                  </button>
+                ))}
+              </div>
+              {shown.length === 0 ? (
+                <p className="loading">Select at least one subsector.</p>
+              ) : (
+                <div className="grid">
+                  {shown.map((s) => {
+                    const members = tickers.filter((t) => subsectorOf.get(t) === s);
                     return (
-                      <button
-                        key={s}
-                        type="button"
-                        className="chip"
-                        aria-pressed={!hidden.has(s)}
-                        onClick={() => toggle(s)}
-                      >
-                        <i className="swatch" style={{ background: subsectorColor(s) }} />
-                        {s} <span className="chip-count">{count}</span>
-                      </button>
+                      <Card key={s} title={capitalize(s)} subtitle={members.join(' · ')}>
+                        <ResponsiveContainer width="100%" height={220}>
+                          <LineChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} syncId="stocks">
+                            <CartesianGrid stroke={color.grid} vertical={false} />
+                            <XAxis dataKey="date" {...axisProps} minTickGap={48} tickFormatter={monthYear} />
+                            <YAxis
+                              {...axisProps}
+                              width={40}
+                              scale="log"
+                              domain={yDomain}
+                              ticks={ticks}
+                              allowDataOverflow
+                              tickFormatter={(v: number) => (v >= 10 ? v.toFixed(0) : v.toFixed(1))}
+                            />
+                            <ReferenceLine y={100} stroke={color.axis} strokeDasharray="3 3" />
+                            <Tooltip content={<PriceTooltip />} />
+                            {members.map((t) => (
+                              <Line
+                                key={t}
+                                dataKey={t}
+                                name={t}
+                                stroke={subsectorColor(s)}
+                                strokeWidth={1.5}
+                                strokeOpacity={0.85}
+                                dot={false}
+                                connectNulls
+                                isAnimationActive={false}
+                              />
+                            ))}
+                          </LineChart>
+                        </ResponsiveContainer>
+                      </Card>
                     );
                   })}
                 </div>
-                {visible.length === 0 ? (
-                  <p className="loading">Select at least one subsector.</p>
-                ) : (
-                  <ResponsiveContainer width="100%" height={380}>
-                    <LineChart data={data} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
-                      <CartesianGrid stroke={color.grid} vertical={false} />
-                      <XAxis dataKey="date" {...axisProps} minTickGap={48} tickFormatter={monthYear} />
-                      <YAxis {...axisProps} width={44} />
-                      <ReferenceLine y={100} stroke={color.axis} strokeDasharray="3 3" />
-                      <Tooltip content={<PriceTooltip />} />
-                      {visible.map((t) => (
-                        <Line
-                          key={t}
-                          dataKey={t}
-                          name={t}
-                          stroke={subsectorColor(subsectorOf.get(t)!)}
-                          strokeWidth={1.25}
-                          strokeOpacity={0.8}
-                          dot={false}
-                          connectNulls
-                          isAnimationActive={false}
-                        />
-                      ))}
-                    </LineChart>
-                  </ResponsiveContainer>
-                )}
-              </>
-            );
-          }}
-        </DataGate>
-      </Card>
+              )}
+            </>
+          );
+        }}
+      </DataGate>
     </div>
   );
 }

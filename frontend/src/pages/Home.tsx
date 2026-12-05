@@ -2,19 +2,30 @@ import Card from '../components/Card';
 import DataGate from '../components/DataGate';
 import MetricsTable from '../components/MetricsTable';
 import PageHeader from '../components/PageHeader';
+import PicksTable, { latestPicks } from '../components/PicksTable';
 import Stat from '../components/Stat';
 import { num, pct } from '../data/format';
 import { useCsv } from '../data/loadCsv';
-import { METRIC_COLUMNS, type MetricRow } from '../data/types';
+import {
+  FEATURE_COLUMNS,
+  METRIC_COLUMNS,
+  PREDICTION_COLUMNS,
+  type FeatureRow,
+  type MetricRow,
+  type PredictionRow,
+} from '../data/types';
 
 export default function Home() {
   const metrics = useCsv<MetricRow>('metrics.csv', METRIC_COLUMNS);
+  const predictions = useCsv<PredictionRow>('predictions.csv', PREDICTION_COLUMNS);
+  const features = useCsv<FeatureRow>('features.csv', FEATURE_COLUMNS);
 
   return (
     <div>
-      <PageHeader title="Regime-aware energy stock portfolio" files={['metrics.csv']} />
+      <PageHeader title="Regime-aware energy stock portfolio" files={['metrics.csv', 'predictions.csv', 'features.csv']} />
       <p className="prose">
-        Each week we rank about 20 US energy stocks (current XLE holdings, tagged upstream, refiner or integrated) by a
+        Each week we rank 21 US energy stocks (current XLE holdings, tagged integrated, upstream, refiner, midstream or
+        services) by a
         ridge-regression forecast of their next-week return relative to the equal-weight energy basket. The model uses
         oil-market regime features (crude momentum, OVX change, S&amp;P 500 return) and stock features (12-week momentum,
         rolling oil beta), and is refit monthly on an expanding window so every prediction uses only past data. The
@@ -52,6 +63,23 @@ export default function Home() {
           );
         }}
       </DataGate>
+
+      <div className="grid" style={{ marginTop: 16 }}>
+        <DataGate states={[predictions, features]}>
+          {() => {
+            const { week, picks, universe } = latestPicks(predictions.data!, features.data!);
+            return (
+              <Card
+                title="This week's picks"
+                subtitle={`Week ending ${week} · top ${picks.length} of ${universe} by score, held equal-weight next week`}
+                wide
+              >
+                <PicksTable picks={picks} />
+              </Card>
+            );
+          }}
+        </DataGate>
+      </div>
     </div>
   );
 }

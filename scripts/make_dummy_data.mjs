@@ -7,12 +7,36 @@
 // The real Python pipeline overwrites these files and sets meta.json "synthetic" to false.
 //
 // Run: npm run dummy-data   (from frontend/)
+// Refuses to overwrite real data (meta.json "synthetic": false) unless run with --force:
+//      npm run dummy-data -- --force
 
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const OUT_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'frontend', 'public', 'data');
+
+// ---------- guard: never overwrite real pipeline output by accident ----------
+if (!process.argv.includes('--force') && existsSync(OUT_DIR)) {
+  const metaPath = join(OUT_DIR, 'meta.json');
+  let meta = null;
+  if (existsSync(metaPath)) {
+    try {
+      meta = JSON.parse(readFileSync(metaPath, 'utf8'));
+    } catch {
+      meta = null;
+    }
+  }
+  const hasCsv = readdirSync(OUT_DIR).some((f) => f.endsWith('.csv'));
+  let reason = null;
+  if (meta && meta.synthetic === false) reason = 'meta.json says "synthetic": false (real pipeline output).';
+  else if (hasCsv && typeof meta?.synthetic !== 'boolean')
+    reason = 'CSV files exist but meta.json is missing or unreadable, so they may be real data.';
+  if (reason) {
+    console.error(`Refusing to overwrite ${OUT_DIR}\n  ${reason}\n  Re-run with --force to replace it anyway:  npm run dummy-data -- --force`);
+    process.exit(1);
+  }
+}
 
 // ---------- seeded RNG (mulberry32 + Box-Muller) ----------
 function createRng(seed) {
@@ -33,10 +57,13 @@ function createRng(seed) {
 const rng = createRng(20261206);
 
 // ---------- universe (placeholders; task 2 replaces with real XLE holdings) ----------
+// 21 names across the five tags used by the real universe; obviously fake tickers.
 const SUBSECTORS = {
   upstream: { count: 8, prefix: 'UP', oilBeta: 1.3, vol: 0.026 },
-  refiner: { count: 5, prefix: 'RF', oilBeta: 0.5, vol: 0.022 },
-  integrated: { count: 7, prefix: 'IN', oilBeta: 0.8, vol: 0.016 },
+  integrated: { count: 3, prefix: 'IN', oilBeta: 0.8, vol: 0.016 },
+  refiner: { count: 3, prefix: 'RF', oilBeta: 0.5, vol: 0.022 },
+  midstream: { count: 4, prefix: 'MS', oilBeta: 0.4, vol: 0.014 },
+  services: { count: 3, prefix: 'SV', oilBeta: 1.5, vol: 0.03 },
 };
 const universe = [];
 for (const [subsector, cfg] of Object.entries(SUBSECTORS)) {
@@ -55,8 +82,8 @@ const FEATURES = ['crude_mom_4w', 'ovx_chg', 'spx_ret', 'stock_mom_12w', 'oil_be
 
 // ---------- calendar ----------
 const iso = (d) => d.toISOString().slice(0, 10);
-const SIM_START = new Date(Date.UTC(2018, 6, 2)); // warm-up so 2019 rows have full lookbacks
-const OUT_START = '2019-01-01';
+const SIM_START = new Date(Date.UTC(2017, 6, 3)); // warm-up so 2018 rows have full lookbacks
+const OUT_START = '2018-01-01'; // the plan pulls real prices from 2018-01-01
 const today = new Date();
 const END = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()));
 const days = [];
@@ -86,7 +113,7 @@ const closes = universe.map(() => []);
 let c = 68;
 let s = 2700;
 let v = 30;
-const subFactorVol = { upstream: 0.008, refiner: 0.01, integrated: 0.005 };
+const subFactorVol = { upstream: 0.008, integrated: 0.005, refiner: 0.01, midstream: 0.005, services: 0.011 };
 for (const date of days) {
   const stressed = date >= '2020-02-20' && date <= '2020-06-30';
   const oilRet = oilDrift(date) + (stressed ? 0.045 : 0.021) * rng.normal();
@@ -177,7 +204,7 @@ for (const t of outWeeks) {
 writeCsv('features.csv', ['week_end', 'ticker', 'subsector', ...FEATURES, 'target'], featureRows);
 
 // coefficients.csv  (monthly refits starting two years into the sample)
-const PRED_START = '2021-01-01';
+const PRED_START = '2020-01-01'; // two years of training data before the first prediction
 const predWeeks = outWeeks.filter((t) => weeks[t] >= PRED_START);
 const refitWeeks = predWeeks.filter((t, k) => k === 0 || weeks[t].slice(0, 7) !== weeks[predWeeks[k - 1]].slice(0, 7));
 const coefMean = { crude_mom_4w: 0.004, ovx_chg: -0.002, spx_ret: 0.001, stock_mom_12w: 0.003, oil_beta: 0.0015 };
@@ -191,14 +218,15 @@ for (const t of refitWeeks) {
 }
 writeCsv('coefficients.csv', ['refit_date', 'feature', 'coef'], coefRows);
 
-// Scores: a weak signal plus noise. Ridge alpha changes the signal strength (used by the grid).
+// Scores: a weak signal plus noise, scaled to look like a predicted weekly excess return
+// (decimal fraction). Ridge alpha changes the signal strength (used by the grid).
 const baseNoise = universe.map(() => weeks.map(() => rng.normal()));
-const SIGNAL_BY_ALPHA = { 0.1: 0.012, 1: 0.016, 10: 0.02, 100: 0.014 };
+const SIGNAL_BY_ALPHA = { 0.1: 0.004, 1: 0.006, 10: 0.008, 100: 0.005 };
 function scoresFor(alpha, t) {
   const k = SIGNAL_BY_ALPHA[alpha];
   return universe.map((_, i) => {
     const sig = excess[i][t] === null ? 0 : excess[i][t] / 0.03; // standardized-ish
-    return k * sig + Math.sqrt(1 - k * k) * baseNoise[i][t];
+    return 0.003 * (k * sig + Math.sqrt(1 - k * k) * baseNoise[i][t]);
   });
 }
 
@@ -208,7 +236,7 @@ const BASE = { alpha: 10, top_frac: 0.33, cost_bps: 5 };
 const predRows = [];
 for (const t of predWeeks) {
   const sc = scoresFor(BASE.alpha, t);
-  universe.forEach((u, i) => predRows.push([weeks[t], u.ticker, fmt(sc[i], 4), fmt(excess[i][t], 5)]));
+  universe.forEach((u, i) => predRows.push([weeks[t], u.ticker, fmt(sc[i], 6), fmt(excess[i][t], 5)]));
 }
 writeCsv('predictions.csv', ['week_end', 'ticker', 'score', 'realized_excess'], predRows);
 

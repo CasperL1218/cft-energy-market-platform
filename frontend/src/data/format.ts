@@ -32,3 +32,5 @@ export const STRATEGY_LABELS: Record<string, string> = {
   xle: 'XLE buy-and-hold',
 };
 export const strategyLabel = (name: string) => STRATEGY_LABELS[name] ?? name;
+
+export const capitalize = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
