@@ -228,13 +228,23 @@ writeCsv('features.csv', ['week_end', 'ticker', 'subsector', ...FEATURES, 'targe
 const PRED_START = '2016-01-01'; // two years of training data before the first prediction
 const predWeeks = outWeeks.filter((t) => weeks[t] >= PRED_START);
 const refitWeeks = predWeeks.filter((t, k) => k === 0 || weeks[t].slice(0, 7) !== weeks[predWeeks[k - 1]].slice(0, 7));
-const coefMean = { crude_mom_4w: 0.004, ovx_chg: -0.002, spx_ret: 0.001, stock_mom_12w: 0.003, oil_beta: 0.0015 };
+// Same 20-term shape as the real model: 2 stock-level features, 3 market features × 5 subsectors,
+// and 3 market features × oil beta. Names use "<market feature>:<modifier>".
+const MARKET = ['crude_mom_4w', 'ovx_chg', 'spx_ret'];
+const COEF_NAMES = [
+  'stock_mom_12w',
+  'oil_beta',
+  ...MARKET.flatMap((m) => Object.keys(SUBSECTORS).map((sub) => `${m}:${sub}`)),
+  ...MARKET.map((m) => `${m}:oil_beta`),
+];
+// Long-run means of 5-20 bps (decimal 0.0005-0.002) with a random sign; monthly refits wander around them.
+const coefMean = Object.fromEntries(COEF_NAMES.map((n) => [n, (rng.next() < 0.5 ? -1 : 1) * (0.0005 + 0.0015 * rng.next())]));
 const coef = { ...coefMean };
 const coefRows = [];
 for (const t of refitWeeks) {
-  for (const f of FEATURES) {
-    coef[f] += 0.15 * (coefMean[f] - coef[f]) + 0.0006 * rng.normal();
-    coefRows.push([weeks[t], f, fmt(coef[f], 5)]);
+  for (const n of COEF_NAMES) {
+    coef[n] += 0.15 * (coefMean[n] - coef[n]) + 0.00015 * rng.normal();
+    coefRows.push([weeks[t], n, fmt(coef[n], 6)]);
   }
 }
 writeCsv('coefficients.csv', ['refit_date', 'feature', 'coef'], coefRows);

@@ -37,3 +37,34 @@ export const STRATEGY_LABELS: Record<string, string> = {
 export const strategyLabel = (name: string) => STRATEGY_LABELS[name] ?? name;
 
 export const capitalize = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+
+/** Short names for coefficient labels ('crude_mom_4w:upstream' -> 'Crude 4w momentum × Upstream'). */
+export const FEATURE_SHORT: Record<string, string> = {
+  crude_mom_4w: 'Crude 4w momentum',
+  ovx_chg: 'OVX change',
+  spx_ret: 'S&P 500 return',
+  stock_mom_12w: 'Stock 12w momentum',
+  oil_beta: 'Oil beta',
+};
+const partLabel = (p: string) => FEATURE_SHORT[p] ?? FEATURE_LABELS[p] ?? capitalize(p.replace(/_/g, ' '));
+
+export type CoefGroup = 'stock' | 'subsector' | 'feature';
+
+/**
+ * Split a coefficient name on ':' into the market (or stock) feature and its interaction term.
+ * - no ':'                         -> stock-level feature
+ * - modifier is a known feature    -> market × stock feature (e.g. crude_mom_4w:oil_beta)
+ * - any other modifier             -> market × subsector (e.g. crude_mom_4w:upstream)
+ */
+export function parseCoef(name: string) {
+  const [base, ...rest] = name.split(':');
+  const mod = rest.length ? rest.join(':') : null;
+  const group: CoefGroup = mod === null ? 'stock' : mod in FEATURE_SHORT || mod in FEATURE_LABELS ? 'feature' : 'subsector';
+  const label = mod === null ? partLabel(base) : `${partLabel(base)} × ${partLabel(mod)}`;
+  return { name, base, mod, group, label };
+}
+export const coefLabel = (name: string) => parseCoef(name).label;
+export const partName = partLabel;
+
+/** Coefficients are decimal weekly excess return per 1 SD; show basis points. */
+export const bps = (v: number, digits = 1) => `${(v * 1e4).toFixed(digits)}`;
