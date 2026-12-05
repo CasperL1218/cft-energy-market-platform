@@ -96,7 +96,8 @@ export default function Stocks() {
   return (
     <div>
       <PageHeader title="Stocks" files={['prices.csv']}>
-        The universe, one panel per subsector. Weekly close, rebased to 100 at each stock's first date, on a shared
+        The universe, one panel per subsector. Weekly close, rebased to 100 at each stock's first valid close (late listings start
+        later), on a shared
         log scale.
       </PageHeader>
       <DataGate states={[prices]}>

@@ -78,12 +78,18 @@ for (const [subsector, cfg] of Object.entries(SUBSECTORS)) {
     });
   }
 }
+// One late listing, like EXE in the real universe (no prices before 2021-02-10).
+const LATE = { ticker: 'UP06', listDate: '2021-02-10' };
+universe.find((u) => u.ticker === LATE.ticker).listDate = LATE.listDate;
 const FEATURES = ['crude_mom_4w', 'ovx_chg', 'spx_ret', 'stock_mom_12w', 'oil_beta'];
 
 // ---------- calendar ----------
 const iso = (d) => d.toISOString().slice(0, 10);
-const SIM_START = new Date(Date.UTC(2017, 6, 3)); // warm-up so 2018 rows have full lookbacks
-const OUT_START = '2018-01-01'; // the plan pulls real prices from 2018-01-01
+// Same span as the real pipeline output, and no hidden warm-up: lookback features are blank for the
+// first weeks (4 for crude momentum, 1 for OVX/S&P, 12 for stock momentum, 26 for oil beta), as in
+// the real features.csv.
+const SIM_START = new Date(Date.UTC(2014, 0, 2));
+const OUT_START = '2014-01-01';
 const today = new Date();
 const END = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()));
 const days = [];
@@ -110,8 +116,8 @@ const crude = [];
 const spx = [];
 const ovx = [];
 const closes = universe.map(() => []);
-let c = 68;
-let s = 2700;
+let c = 95;
+let s = 1830;
 let v = 30;
 const subFactorVol = { upstream: 0.008, integrated: 0.005, refiner: 0.01, midstream: 0.005, services: 0.011 };
 for (const date of days) {
@@ -136,6 +142,12 @@ for (const date of days) {
   });
 }
 
+// Late listing: no price before the list date (rows stay in prices.csv with a blank close, as in
+// the real file).
+universe.forEach((u, i) => {
+  if (u.listDate) days.forEach((d, k) => d < u.listDate && (closes[i][k] = null));
+});
+
 // ---------- weekly (Friday close) series ----------
 const weekIdx = days.map((d, i) => i).filter((i) => new Date(days[i] + 'T00:00:00Z').getUTCDay() === 5);
 const weeks = weekIdx.map((i) => days[i]);
@@ -143,24 +155,29 @@ const wCrude = weekIdx.map((i) => crude[i]);
 const wSpx = weekIdx.map((i) => spx[i]);
 const wOvx = weekIdx.map((i) => ovx[i]);
 const wClose = closes.map((series) => weekIdx.map((i) => series[i]));
-const ret = (arr, t, lag) => (t - lag >= 0 ? arr[t] / arr[t - lag] - 1 : null);
+/** Simple return over `lag` weeks; null when either end is missing. */
+const ret = (arr, t, lag) =>
+  t - lag >= 0 && arr[t] != null && arr[t - lag] != null ? arr[t] / arr[t - lag] - 1 : null;
 
-// Next-week return per stock, and the equal-weight basket's next-week return.
-const nextRet = wClose.map((series) => weeks.map((_, t) => (t + 1 < weeks.length ? series[t + 1] / series[t] - 1 : null)));
-const basketNext = weeks.map((_, t) =>
-  t + 1 < weeks.length ? nextRet.reduce((acc, r) => acc + r[t], 0) / universe.length : null,
-);
+// Next-week return per stock, and the equal-weight basket's next-week return (listed stocks only).
+const nextRet = wClose.map((series) => weeks.map((_, t) => (t + 1 < weeks.length ? ret(series, t + 1, 1) : null)));
+const basketNext = weeks.map((_, t) => {
+  const live = nextRet.map((r) => r[t]).filter((r) => r !== null);
+  return live.length ? live.reduce((a, b) => a + b, 0) / live.length : null;
+});
 
+/** Slope of y on x over the last `window` weeks; null until the window is full of values. */
 function rollingBeta(y, x, t, window) {
   if (t < window) return null;
   let sx = 0, sy = 0, sxx = 0, sxy = 0;
   for (let k = t - window + 1; k <= t; k++) {
+    if (x[k] === null || y[k] === null) return null;
     sx += x[k]; sy += y[k]; sxx += x[k] * x[k]; sxy += x[k] * y[k];
   }
   const n = window;
   return (sxy - (sx * sy) / n) / (sxx - (sx * sx) / n);
 }
-const crudeWeeklyRet = weeks.map((_, t) => ret(wCrude, t, 1) ?? 0);
+const crudeWeeklyRet = weeks.map((_, t) => ret(wCrude, t, 1));
 
 // ---------- output helpers ----------
 const fmt = (x, digits) => (x === null || x === undefined || Number.isNaN(x) ? '' : Number(x.toFixed(digits)).toString());
@@ -183,28 +200,32 @@ writeCsv('prices.csv', ['date', 'ticker', 'subsector', 'close'], priceRows);
 
 // features.csv  (target = next-week excess return vs equal-weight basket; blank for the latest week)
 const featureRows = [];
-const excess = universe.map((_, i) => weeks.map((_, t) => (basketNext[t] === null ? null : nextRet[i][t] - basketNext[t])));
+const excess = universe.map((_, i) =>
+  weeks.map((_, t) => (basketNext[t] === null || nextRet[i][t] === null ? null : nextRet[i][t] - basketNext[t])),
+);
 const outWeeks = weeks.map((_, t) => t).filter((t) => weeks[t] >= OUT_START);
-const stockWeeklyRet = wClose.map((series) => weeks.map((_, k) => ret(series, k, 1) ?? 0));
+const stockWeeklyRet = wClose.map((series) => weeks.map((_, k) => ret(series, k, 1)));
+const listed = (i, t) => wClose[i][t] !== null;
+const featureValues = (i, t) => [
+  ret(wCrude, t, 4),
+  ret(wOvx, t, 1),
+  ret(wSpx, t, 1),
+  ret(wClose[i], t, 12),
+  rollingBeta(stockWeeklyRet[i], crudeWeeklyRet, t, 26),
+];
+const DIGITS = [5, 5, 5, 5, 4];
 for (const t of outWeeks) {
   universe.forEach((u, i) => {
-    featureRows.push([
-      weeks[t],
-      u.ticker,
-      u.subsector,
-      fmt(ret(wCrude, t, 4), 5),
-      fmt(ret(wOvx, t, 1), 5),
-      fmt(ret(wSpx, t, 1), 5),
-      fmt(ret(wClose[i], t, 12), 5),
-      fmt(rollingBeta(stockWeeklyRet[i], crudeWeeklyRet, t, 26), 4),
-      fmt(excess[i][t], 5),
-    ]);
+    if (!listed(i, t)) return; // no rows before a stock lists (as for EXE in the real file)
+    featureRows.push([weeks[t], u.ticker, u.subsector, ...featureValues(i, t).map((v, k) => fmt(v, DIGITS[k])), fmt(excess[i][t], 5)]);
   });
 }
+/** Stocks the model can score at week t: listed, with every feature defined. */
+const eligible = (t) => universe.map((_, i) => i).filter((i) => listed(i, t) && featureValues(i, t).every((v) => v !== null));
 writeCsv('features.csv', ['week_end', 'ticker', 'subsector', ...FEATURES, 'target'], featureRows);
 
 // coefficients.csv  (monthly refits starting two years into the sample)
-const PRED_START = '2020-01-01'; // two years of training data before the first prediction
+const PRED_START = '2016-01-01'; // two years of training data before the first prediction
 const predWeeks = outWeeks.filter((t) => weeks[t] >= PRED_START);
 const refitWeeks = predWeeks.filter((t, k) => k === 0 || weeks[t].slice(0, 7) !== weeks[predWeeks[k - 1]].slice(0, 7));
 const coefMean = { crude_mom_4w: 0.004, ovx_chg: -0.002, spx_ret: 0.001, stock_mom_12w: 0.003, oil_beta: 0.0015 };
@@ -236,7 +257,7 @@ const BASE = { alpha: 10, top_frac: 0.33, cost_bps: 5 };
 const predRows = [];
 for (const t of predWeeks) {
   const sc = scoresFor(BASE.alpha, t);
-  universe.forEach((u, i) => predRows.push([weeks[t], u.ticker, fmt(sc[i], 6), fmt(excess[i][t], 5)]));
+  for (const i of eligible(t)) predRows.push([weeks[t], universe[i].ticker, fmt(sc[i], 6), fmt(excess[i][t], 5)]);
 }
 writeCsv('predictions.csv', ['week_end', 'ticker', 'score', 'realized_excess'], predRows);
 
@@ -244,7 +265,6 @@ writeCsv('predictions.csv', ['week_end', 'ticker', 'score', 'realized_excess'], 
 // Each week: rank by score, equal-weight the top fraction, earn next-week return,
 // subtract turnover * cost (turnover = sum of |weight change|, so a full swap counts 2.0).
 function runBacktest({ alpha, top_frac, cost_bps }) {
-  const nHold = Math.max(1, Math.round(universe.length * top_frac));
   let prevW = new Array(universe.length).fill(0);
   let strat = 1, ew = 1, xle = 1;
   const xleRng = createRng(7); // same XLE path for every grid cell
@@ -255,7 +275,9 @@ function runBacktest({ alpha, top_frac, cost_bps }) {
   rows.push([weeks[tradable[0]], 1, 1, 1]);
   for (const t of tradable) {
     const sc = scoresFor(alpha, t);
-    const picks = sc.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]).slice(0, nHold).map(([, i]) => i);
+    const pool = eligible(t);
+    const nHold = Math.max(1, Math.round(pool.length * top_frac));
+    const picks = pool.sort((a, b) => sc[b] - sc[a]).slice(0, nHold);
     const w = new Array(universe.length).fill(0);
     picks.forEach((i) => (w[i] = 1 / nHold));
     const turnover = w.reduce((acc, wi, i) => acc + Math.abs(wi - prevW[i]), 0);

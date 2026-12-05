@@ -3,6 +3,9 @@ const DASH = '–';
 export const pct = (v: number | null | undefined, digits = 1) =>
   v === null || v === undefined || Number.isNaN(v) ? DASH : `${(v * 100).toFixed(digits)}%`;
 
+/** Axis ticks: whole percents stay whole, others get one decimal (0.075 -> '7.5%', not '8%'). */
+export const pctTick = (v: number) => `${Number((v * 100).toFixed(1))}%`;
+
 export const signedPct = (v: number | null | undefined, digits = 1) =>
   v === null || v === undefined || Number.isNaN(v) ? DASH : `${v > 0 ? '+' : ''}${(v * 100).toFixed(digits)}%`;
 

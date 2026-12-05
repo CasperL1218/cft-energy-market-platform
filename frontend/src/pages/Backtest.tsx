@@ -37,8 +37,10 @@ function drawdowns(rows: BacktestRow[]) {
   return rows.map((r) => {
     const out: Record<string, number | string> = { week_end: r.week_end };
     for (const { key } of SERIES) {
-      peak[key] = Math.max(peak[key], r[key]);
-      out[key] = r[key] / peak[key] - 1;
+      const v = r[key];
+      if (typeof v !== 'number') continue; // blank cell: leave a gap
+      peak[key] = Math.max(peak[key], v);
+      out[key] = v / peak[key] - 1;
     }
     return out;
   });
@@ -73,7 +75,7 @@ export default function Backtest() {
     />
     ));
   // Round the drawdown floor down to a 10% step so ticks land on round numbers.
-  const ddFloor = Math.floor(Math.min(0, ...dd.flatMap((r) => SERIES.map((s) => Number(r[s.key])))) * 10) / 10;
+  const ddFloor = Math.floor(Math.min(0, ...dd.flatMap((r) => SERIES.map((s) => r[s.key]).filter((v): v is number => typeof v === 'number'))) * 10) / 10;
   const ddTicks = Array.from({ length: Math.round(-ddFloor * 10) + 1 }, (_, i) => -i / 10).filter(
     (_, i, all) => all.length <= 6 || i % 2 === 0,
   );

@@ -93,7 +93,7 @@ export default function FeatureHeatmap({ rows }: { rows: FeatureRow[] }) {
       </div>
       <div className="heat-readout" aria-live="polite">
         {hover
-          ? `${hTicker} · week ending ${hWeek} · ${hValue === undefined ? 'no value' : scale.fmt(hValue)}`
+          ? `${hTicker} · week ending ${hWeek} · ${hValue === undefined ? 'no value (not listed yet, or still in the warm-up window)' : scale.fmt(hValue)}`
           : `Hover a cell for its value. Last ${weeks.length} weeks, ${weeks[0]} to ${weeks[weeks.length - 1]}.`}
       </div>
       <div className="heat-scroll">
@@ -135,6 +135,7 @@ export default function FeatureHeatmap({ rows }: { rows: FeatureRow[] }) {
         </div>
       </div>
       <div className="heat-legend">
+        <span className="heat-cell missing heat-legend-missing" /> <span>no value ·</span>
         <span>{legend.lo}</span>
         <span className="heat-legend-bar" style={{ background: legend.gradient }} />
         <span>{legend.hi}</span>

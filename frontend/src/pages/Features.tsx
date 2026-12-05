@@ -5,7 +5,7 @@ import DataGate from '../components/DataGate';
 import FeatureHeatmap from '../components/FeatureHeatmap';
 import PageHeader from '../components/PageHeader';
 import { axisProps, color, tooltipProps } from '../components/chartTheme';
-import { featureLabel, monthYear, pct } from '../data/format';
+import { featureLabel, monthYear, pct, pctTick } from '../data/format';
 import { useCsv } from '../data/loadCsv';
 import { FEATURE_COLUMNS, type FeatureRow } from '../data/types';
 
@@ -15,10 +15,21 @@ const MARKET_FEATURES = [
   { key: 'spx_ret', subtitle: 'Week-over-week S&P 500 return' },
 ] as const;
 
-/** Market features repeat on every ticker's row; keep one row per week. */
-function marketSeries(rows: FeatureRow[]) {
-  const byWeek = new Map<string, FeatureRow>();
-  for (const r of rows) if (!byWeek.has(r.week_end)) byWeek.set(r.week_end, r);
+type MarketKey = (typeof MARKET_FEATURES)[number]['key'];
+type MarketRow = { week_end: string } & Record<MarketKey, number | null>;
+
+/**
+ * Market features repeat on every ticker's row; collapse to one row per week, taking the first
+ * non-blank value of each field (a blank on one ticker's row must not blank the whole week).
+ * Warm-up weeks stay null, so the line starts where the feature is defined.
+ */
+function marketSeries(rows: FeatureRow[]): MarketRow[] {
+  const byWeek = new Map<string, MarketRow>();
+  for (const r of rows) {
+    let w = byWeek.get(r.week_end);
+    if (!w) byWeek.set(r.week_end, (w = { week_end: r.week_end, crude_mom_4w: null, ovx_chg: null, spx_ret: null }));
+    for (const { key } of MARKET_FEATURES) if (w[key] === null && typeof r[key] === 'number') w[key] = r[key];
+  }
   return [...byWeek.values()].sort((a, b) => a.week_end.localeCompare(b.week_end));
 }
 
@@ -41,7 +52,7 @@ export default function Features() {
                   <LineChart data={market} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} syncId="features">
                     <CartesianGrid stroke={color.grid} vertical={false} />
                     <XAxis dataKey="week_end" {...axisProps} minTickGap={40} tickFormatter={monthYear} />
-                    <YAxis {...axisProps} width={44} tickFormatter={(v: number) => pct(v, 0)} />
+                    <YAxis {...axisProps} width={44} tickFormatter={pctTick} />
                     <ReferenceLine y={0} stroke={color.axis} />
                     <Tooltip {...tooltipProps} formatter={(v: number) => pct(v, 1)} />
                     <Line

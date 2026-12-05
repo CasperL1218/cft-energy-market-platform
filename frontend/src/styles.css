@@ -509,6 +509,12 @@ th.num {
   font-variant-numeric: tabular-nums;
 }
 
+.heat-legend-missing {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+}
+
 .heat-legend-bar {
   width: 160px;
   height: 8px;
