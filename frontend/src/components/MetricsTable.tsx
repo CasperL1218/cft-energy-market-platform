@@ -1,4 +1,4 @@
-import { num, pct, strategyLabel } from '../data/format';
+import { num, pct, sortByPortfolio, strategyLabel, turnoverPct } from '../data/format';
 import type { MetricRow } from '../data/types';
 
 export default function MetricsTable({ rows }: { rows: MetricRow[] }) {
@@ -15,14 +15,14 @@ export default function MetricsTable({ rows }: { rows: MetricRow[] }) {
         </tr>
       </thead>
       <tbody>
-        {rows.map((m) => (
+        {sortByPortfolio(rows).map((m) => (
           <tr key={m.name}>
             <td>{strategyLabel(m.name)}</td>
             <td className="num">{pct(m.total_return)}</td>
             <td className="num">{pct(m.ann_return)}</td>
             <td className="num">{num(m.sharpe)}</td>
             <td className="num">{pct(m.max_drawdown)}</td>
-            <td className="num">{pct(m.turnover, 0)}</td>
+            <td className="num">{turnoverPct(m.turnover)}</td>
           </tr>
         ))}
       </tbody>

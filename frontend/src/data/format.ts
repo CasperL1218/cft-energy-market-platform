@@ -31,10 +31,26 @@ export const featureLabel = (f: string) => FEATURE_LABELS[f] ?? f;
 
 export const STRATEGY_LABELS: Record<string, string> = {
   strategy: 'Strategy (top third)',
+  strategy_gross: 'Strategy (before costs)',
   equal_weight: 'Equal-weight basket',
   xle: 'XLE buy-and-hold',
 };
 export const strategyLabel = (name: string) => STRATEGY_LABELS[name] ?? name;
+
+const METRIC_ORDER = Object.keys(STRATEGY_LABELS);
+/** Known portfolios in a fixed order (strategy, before costs, benchmarks), unknown names after. */
+export const sortByPortfolio = <T extends { name: string }>(rows: T[]) =>
+  [...rows].sort((a, b) => {
+    const ia = METRIC_ORDER.indexOf(a.name);
+    const ib = METRIC_ORDER.indexOf(b.name);
+    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+  });
+
+/** Turnover as a percent: one decimal below 10% (buy-and-hold drift is ~0.2%), whole percents above. */
+export const turnoverPct = (v: number | null | undefined) => pct(v, v != null && Math.abs(v) < 0.1 ? 1 : 0);
+
+/** Percentage points, e.g. 0.067 -> '6.7 pp'. */
+export const pp = (v: number) => `${(Math.abs(v) * 100).toFixed(1)} pp`;
 
 export const capitalize = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 

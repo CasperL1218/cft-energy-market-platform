@@ -29,6 +29,15 @@ function pearson(x: number[], y: number[]): number | null {
 
 export const spearman = (x: number[], y: number[]) => pearson(ranks(x), ranks(y));
 
+/** Mean of the weekly series with a simple t-stat: mean / (sd / sqrt(n)), no autocorrelation adjustment. */
+export function icSummary(ic: { ic: number }[]) {
+  const n = ic.length;
+  if (n < 2) return null;
+  const mean = ic.reduce((a, b) => a + b.ic, 0) / n;
+  const sd = Math.sqrt(ic.reduce((a, b) => a + (b.ic - mean) ** 2, 0) / (n - 1));
+  return { n, mean, sd, t: sd > 0 ? mean / (sd / Math.sqrt(n)) : 0 };
+}
+
 export interface WeeklyIc {
   week_end: string;
   ic: number;

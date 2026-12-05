@@ -53,15 +53,15 @@ General rules: CSV with a header row, comma-separated, `.` decimal point, no tho
 | | oil_beta | unitless, rolling regression slope of weekly stock return on weekly crude return (dummy data: 26 weeks) |
 | | target | decimal fraction, next-week stock return minus next-week equal-weight basket return; blank for the latest week |
 | coefficients.csv | refit_date | `YYYY-MM-DD`, the week_end of the refit |
-| | feature | a features.csv column name |
-| | coef | decimal weekly excess return per 1 standard deviation of the feature (features standardized in each training window) |
+| | feature | a stock-level feature (`stock_mom_12w`, `oil_beta`) or an interaction `<market feature>:<modifier>`, where the modifier is a subsector tag (`crude_mom_4w:upstream`) or a stock feature (`crude_mom_4w:oil_beta`); the real model has 20 terms |
+| | coef | decimal weekly excess return per 1 standard deviation of the feature (features standardized in each training window); typically 0.0005-0.003, shown on the site in bps |
 | predictions.csv | week_end | `YYYY-MM-DD`, Friday the prediction is made at |
 | | ticker | as in prices.csv |
 | | score | decimal fraction, predicted next-week excess return; only its rank within the week is used |
 | | realized_excess | decimal fraction, same definition as `target`; blank when not yet known |
 | backtest.csv | week_end | `YYYY-MM-DD`, Friday the value is measured at; first row is the start (all `1`) |
 | | strategy, equal_weight, xle | growth of $1, net of costs (`1.25` = +25% since start) |
-| metrics.csv | name | `strategy`, `equal_weight` or `xle` (same as the backtest.csv columns) |
+| metrics.csv | name | `strategy`, `equal_weight`, `xle` (the backtest.csv columns), plus optional `strategy_gross` (strategy before costs; no backtest.csv column) |
 | | total_return | decimal fraction over the whole backtest |
 | | ann_return | decimal fraction per year (geometric) |
 | | sharpe | annualized, weekly mean / weekly std × √52, no risk-free rate |
