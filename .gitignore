@@ -26,6 +26,17 @@ pnpm-debug.log*
 .DS_Store
 *.swp
 
+# Python (pipeline/.gitignore covers pipeline/; these catch venvs and caches created at the repo root,
+# e.g. .pytest_cache/ when running `python -m pytest pipeline/tests` from here)
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
 # Tooling caches
 *.tsbuildinfo
 .vite/
