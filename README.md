@@ -37,7 +37,7 @@ The site is static. It only reads the files in `frontend/public/data/`, and does
 
 ## Refresh the data
 
-The Python pipeline lives in `pipeline/`. It downloads prices with yfinance, builds the weekly features, runs the walk-forward ridge and the backtest, and publishes the results to the site. Run every command from the **repo root**. It needs Python 3 and pandas 2.1 or newer, which `requirements.txt` installs.
+The Python pipeline lives in `pipeline/`. It downloads prices with yfinance, builds the weekly features, runs the walk-forward ridge and the backtest, and publishes the results to the site. Run every command from the **repo root**. It needs Python 3 and pandas 2.1 or newer (`requirements.txt` pins `pandas>=2.1`).
 
 ```bash
 python3 -m venv pipeline/.venv

@@ -1,4 +1,4 @@
-pandas
+pandas>=2.1
 numpy
 yfinance
 scikit-learn
